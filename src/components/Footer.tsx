@@ -1,5 +1,25 @@
 
-function Footer() {
+type FooterProps = {
+  compact?: boolean;
+};
+
+function Footer({ compact = false }: FooterProps) {
+  if (compact) {
+    return (
+      <footer className="bg-white/75 px-6 py-3 text-slate-500">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-200 pt-3 text-xs sm:justify-between">
+          <span>© 2026 SmartTech. All rights reserved.</span>
+          <a
+            href={`${import.meta.env.BASE_URL}models/CREDITS.md`}
+            className="transition hover:text-smarttech-blue"
+          >
+            3D Model Credits
+          </a>
+        </div>
+      </footer>
+    );
+  }
+
   return (
     <footer className="bg-smarttech-navy px-6 py-10 text-white">
       <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-3">
