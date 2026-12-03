@@ -1,6 +1,6 @@
 # 3D model credits
 
-All five carousel assets are local GLB files from vinish.dev.
+The homepage carousel and login welcome animation reuse local GLB files from vinish.dev.
 
 | Carousel model | Asset | Creator and source | License |
 | --- | --- | --- | --- |
@@ -11,3 +11,5 @@ All five carousel assets are local GLB files from vinish.dev.
 | Flat Screen Monitor | `monitor.glb` | [vinish.dev — Monitors and TVs](https://vinish.dev/free-3d-models/monitors-and-tvs) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 The five local files are redistributed as supplied. The site footer links to this file for complete creator, source, and license attribution.
+
+The login animation uses the Gaming Laptop, Smartphone, and Wireless Headphones assets listed above. The gaming laptop is a generic gaming model presented in a TUF-style role; it is not an ASUS-branded model.

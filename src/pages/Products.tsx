@@ -4,73 +4,8 @@ import { Search, SlidersHorizontal } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import ProductCard from "../components/ProductCard";
-
-const products = [
-  {
-    name: "Lenovo IdeaPad Gaming",
-    category: "Laptops",
-    price: "LKR 230,000",
-    amount: 230000,
-    rating: 4.8,
-    image: "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=600",
-  },
-  {
-    name: "ASUS TUF Gaming",
-    category: "Laptops",
-    price: "LKR 245,000",
-    amount: 245000,
-    rating: 4.9,
-    image: "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?w=600",
-  },
-  {
-    name: "Premium Smartphone",
-    category: "Smartphones",
-    price: "LKR 125,000",
-    amount: 125000,
-    rating: 4.7,
-    image: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=600",
-  },
-  {
-    name: "Wireless Headphones",
-    category: "Accessories",
-    price: "LKR 18,500",
-    amount: 18500,
-    rating: 4.6,
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600",
-  },
-  {
-    name: "Gaming Laptop",
-    category: "Gaming",
-    price: "LKR 210,000",
-    amount: 210000,
-    rating: 4.7,
-    image: "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=600",
-  },
-  {
-    name: "Modern Smartphone",
-    category: "Smartphones",
-    price: "LKR 95,000",
-    amount: 95000,
-    rating: 4.5,
-    image: "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=600",
-  },
-  {
-    name: "Computer Accessories",
-    category: "Accessories",
-    price: "LKR 12,500",
-    amount: 12500,
-    rating: 4.4,
-    image: "https://images.unsplash.com/photo-1527814050087-3793815479db?w=600",
-  },
-  {
-    name: "Business Laptop",
-    category: "Laptops",
-    price: "LKR 175,000",
-    amount: 175000,
-    rating: 4.6,
-    image: "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=600",
-  },
-];
+import { products } from "../data/products";
+import { useCart } from "../context/CartContext";
 
 const categories = [
   "All Products",
@@ -81,13 +16,14 @@ const categories = [
 ];
 
 function Products() {
+  const { itemCount } = useCart();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState("All Products");
   const [sort, setSort] = useState("default");
 
   const filteredProducts = useMemo(() => {
-    let result = products.filter((product) => {
+    const matches = products.filter((product) => {
       const matchesSearch = product.name
         .toLowerCase()
         .includes(search.toLowerCase());
@@ -100,14 +36,14 @@ function Products() {
     });
 
     if (sort === "low-high") {
-      result.sort((a, b) => a.amount - b.amount);
+      matches.sort((a, b) => a.amount - b.amount);
     } else if (sort === "high-low") {
-      result.sort((a, b) => b.amount - a.amount);
+      matches.sort((a, b) => b.amount - a.amount);
     } else if (sort === "name") {
-      result.sort((a, b) => a.name.localeCompare(b.name));
+      matches.sort((a, b) => a.name.localeCompare(b.name));
     }
 
-    return result;
+    return matches;
   }, [search, selectedCategory, sort]);
 
   return (
@@ -206,7 +142,7 @@ function Products() {
                 </h2>
 
                 <p className="text-sm text-gray-500">
-                  {filteredProducts.length} products found
+                  {filteredProducts.length} products found · {itemCount} in cart
                 </p>
               </div>
 
@@ -215,11 +151,13 @@ function Products() {
                   {filteredProducts.map((product) => (
                     <ProductCard
                       key={product.name}
+                      productId={product.id}
                       name={product.name}
                       category={product.category}
                       price={product.price}
                       image={product.image}
                       rating={product.rating}
+                      stock={product.stock}
                     />
                   ))}
                 </div>

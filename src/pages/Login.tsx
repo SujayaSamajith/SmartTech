@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import AuthPageLayout from "../components/auth/AuthPageLayout";
+import AuthFloatingElectronics from "../components/auth/AuthFloatingElectronics";
 import AuthSocialButtons from "../components/auth/AuthSocialButtons";
 import AuthTextField from "../components/auth/AuthTextField";
-import { submitLogin } from "../services/auth";
+import { getAuthErrorMessage } from "../services/auth";
+import { useAuth } from "../context/AuthContext";
 
 type LoginForm = {
   email: string;
@@ -16,7 +18,6 @@ type LoginForm = {
 type LoginErrors = Partial<Record<"email" | "password", string>>;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 function Login() {
   const [form, setForm] = useState<LoginForm>({
     email: "",
@@ -27,11 +28,17 @@ function Login() {
   const [statusMessage, setStatusMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const submissionLock = useRef(false);
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const updateField = (field: "email" | "password", value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setStatusMessage("");
+    setHasError(false);
   };
 
   const validate = (): LoginErrors => {
@@ -50,7 +57,9 @@ function Login() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submissionLock.current) return;
     setStatusMessage("");
+    setHasError(false);
 
     const nextErrors = validate();
     setErrors(nextErrors);
@@ -59,17 +68,24 @@ function Login() {
       return;
     }
 
+    submissionLock.current = true;
     setIsSubmitting(true);
     try {
-      const result = await submitLogin({
+      const signedInUser = await login({
         email: form.email.trim(),
         password: form.password,
         rememberMe: form.rememberMe,
       });
-      setStatusMessage(result.message);
-    } catch {
-      setStatusMessage("Something went wrong. Please try again.");
+      const redirect = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+      const destination = redirect?.pathname
+        ? `${redirect.pathname}${redirect.search ?? ""}${redirect.hash ?? ""}`
+        : signedInUser.role === "admin" ? "/admin" : "/account";
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setHasError(true);
+      setStatusMessage(getAuthErrorMessage(error, "Invalid email or password."));
     } finally {
+      submissionLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -82,6 +98,8 @@ function Login() {
     <AuthPageLayout
       welcomeTitle="Welcome back"
       welcomeDescription="Sign in to pick up where you left off and find the technology that fits your life."
+      floatingVisual={<AuthFloatingElectronics />}
+      showInfoCardOnMobile
     >
       <div className="mb-5 inline-flex items-center rounded-full bg-sky-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-smarttech-blue">
         Account access
@@ -172,8 +190,8 @@ function Login() {
 
       {statusMessage && (
         <p
-          className="mt-4 rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-3 text-sm leading-5 text-smarttech-navy"
-          role="status"
+          className={`mt-4 rounded-xl border px-3.5 py-3 text-sm leading-5 ${hasError ? "border-rose-200 bg-rose-50 text-rose-800" : "border-sky-100 bg-sky-50 text-smarttech-navy"}`}
+          role={hasError ? "alert" : "status"}
           aria-live="polite"
         >
           {statusMessage}

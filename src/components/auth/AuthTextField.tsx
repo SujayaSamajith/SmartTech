@@ -15,6 +15,7 @@ type AuthTextFieldProps = {
   labelAction?: ReactNode;
   trailingAction?: ReactNode;
   inputMode?: "none" | "text" | "tel" | "url" | "email" | "numeric" | "decimal" | "search";
+  required?: boolean;
 }
 
 function AuthTextField({
@@ -31,6 +32,7 @@ function AuthTextField({
   labelAction,
   trailingAction,
   inputMode,
+  required = true,
 }: AuthTextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -59,7 +61,7 @@ function AuthTextField({
           placeholder={placeholder}
           autoComplete={autoComplete}
           inputMode={inputMode}
-          required
+          required={required}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           className={`h-12 w-full rounded-xl border bg-white pl-11 pr-12 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:ring-4 ${

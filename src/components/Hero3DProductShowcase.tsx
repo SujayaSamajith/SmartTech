@@ -1,6 +1,6 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ErrorInfo, KeyboardEvent, ReactNode } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, OrbitControls, useGLTF } from "@react-three/drei";
 import { ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import {
@@ -10,34 +10,40 @@ import {
   Texture,
   Vector3,
 } from "three";
-import type { Material, Object3D } from "three";
+import type { Material, Object3D, PerspectiveCamera } from "three";
 
 type SlideDirection = "next" | "previous";
 
 type FeaturedProduct = {
   name: string;
+  description: string;
   modelUrl: string;
 };
 
 const featuredProducts: FeaturedProduct[] = [
   {
     name: "Gaming Laptop",
+    description: "Power through demanding games, study sessions, and creative work.",
     modelUrl: `${import.meta.env.BASE_URL}models/gaming-laptop.glb`,
   },
   {
     name: "Smartphone",
+    description: "A capable everyday companion for photos, calls, and apps.",
     modelUrl: `${import.meta.env.BASE_URL}models/smartphone.glb`,
   },
   {
     name: "Wireless Headphones",
+    description: "Wireless comfort and immersive sound for work and play.",
     modelUrl: `${import.meta.env.BASE_URL}models/headphones.glb`,
   },
   {
     name: "Digital Camera",
+    description: "Capture the moments and ideas you want to keep.",
     modelUrl: `${import.meta.env.BASE_URL}models/camera.glb`,
   },
   {
     name: "Monitor",
+    description: "Create a clearer, more spacious view for your setup.",
     modelUrl: `${import.meta.env.BASE_URL}models/monitor.glb`,
   },
 ];
@@ -132,8 +138,9 @@ function GLBProduct({
 }) {
   const { scene } = useGLTF(url);
   const modelRef = useRef<Group>(null);
+  const camera = useThree((state) => state.camera);
 
-  const normalizedModel = useMemo(() => {
+  const { normalizedModel, fitHalfHeight, fitHalfWidth, fitHalfDepth } = useMemo(() => {
     const root = new Group();
     const model = scene.clone(true);
     root.add(model);
@@ -142,13 +149,37 @@ function GLBProduct({
     const size = bounds.getSize(new Vector3());
     const center = bounds.getCenter(new Vector3());
     const largestSide = Math.max(size.x, size.y, size.z, 0.001);
-    const scale = 2.45 / largestSide;
+    const scale = 2.9 / largestSide;
+    const horizontalSpan = Math.hypot(size.x, size.z) * scale;
+    const verticalSpan = size.y * scale;
+    const maxTilt = MathUtils.degToRad(15);
 
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
 
-    return root;
+    return {
+      normalizedModel: root,
+      fitHalfHeight:
+        (horizontalSpan * Math.sin(maxTilt) + verticalSpan * Math.cos(maxTilt)) / 2 + 0.08,
+      fitHalfWidth: horizontalSpan / 2 + 0.28,
+      fitHalfDepth:
+        (horizontalSpan * Math.cos(maxTilt) + verticalSpan * Math.sin(maxTilt)) / 2 + 0.08,
+    };
   }, [scene]);
+
+  useEffect(() => {
+    const perspectiveCamera = camera as PerspectiveCamera;
+    const halfFov = MathUtils.degToRad(perspectiveCamera.fov / 2);
+    const horizontalHalfFov = Math.atan(Math.tan(halfFov) * perspectiveCamera.aspect);
+    const safeDistance = Math.max(
+      fitHalfDepth + (fitHalfHeight / Math.tan(halfFov)) * 1.05,
+      fitHalfDepth + (fitHalfWidth / Math.tan(horizontalHalfFov)) * 1.05,
+    );
+    const cameraDistance = Math.max(perspectiveCamera.position.length(), safeDistance);
+
+    perspectiveCamera.position.set(0, 0, cameraDistance);
+    perspectiveCamera.updateProjectionMatrix();
+  }, [camera, fitHalfDepth, fitHalfHeight, fitHalfWidth]);
 
   useEffect(() => {
     const oldTimer = pendingAssetDisposals.get(url);
@@ -197,26 +228,24 @@ function GLBProduct({
 }
 
 function ProductOrbitControls({ reducedMotion }: { reducedMotion: boolean }) {
-  const [autoRotate, setAutoRotate] = useState(!reducedMotion);
+  const [isInteracting, setIsInteracting] = useState(false);
   const idleTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    setAutoRotate(!reducedMotion);
-
     return () => {
       if (idleTimer.current !== undefined) window.clearTimeout(idleTimer.current);
     };
-  }, [reducedMotion]);
+  }, []);
 
   const pauseAutoRotate = () => {
     if (idleTimer.current !== undefined) window.clearTimeout(idleTimer.current);
-    setAutoRotate(false);
+    setIsInteracting(true);
   };
 
   const resumeAutoRotate = () => {
     if (reducedMotion) return;
     if (idleTimer.current !== undefined) window.clearTimeout(idleTimer.current);
-    idleTimer.current = window.setTimeout(() => setAutoRotate(true), 1100);
+    idleTimer.current = window.setTimeout(() => setIsInteracting(false), 1100);
   };
 
   return (
@@ -228,9 +257,9 @@ function ProductOrbitControls({ reducedMotion }: { reducedMotion: boolean }) {
       enableZoom
       minDistance={3.2}
       maxDistance={7}
-      minPolarAngle={Math.PI * 0.2}
-      maxPolarAngle={Math.PI * 0.8}
-      autoRotate={autoRotate && !reducedMotion}
+      minPolarAngle={(Math.PI * 5) / 12}
+      maxPolarAngle={(Math.PI * 7) / 12}
+      autoRotate={!isInteracting && !reducedMotion}
       autoRotateSpeed={0.45}
       onStart={pauseAutoRotate}
       onEnd={resumeAutoRotate}
@@ -318,22 +347,26 @@ function Hero3DProductShowcase() {
   );
 
   return (
-    <div className="w-full max-w-xl">
+    <div className="w-full max-w-2xl">
       <div
-        className="relative aspect-[4/3] min-h-[290px] outline-none sm:min-h-[340px]"
+        className="relative aspect-[1.12/1] min-h-[340px] outline-none sm:min-h-[420px] lg:min-h-[460px]"
         role="region"
         aria-label="Interactive SmartTech 3D product carousel"
         aria-roledescription="carousel"
+        aria-describedby="hero-3d-instructions"
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
         <div
-          className="pointer-events-none absolute inset-[8%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.42),rgba(255,255,255,0.10)_50%,transparent_74%)] blur-xl"
+          className="pointer-events-none absolute inset-[3%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.74),rgba(255,255,255,0.2)_50%,transparent_76%)] blur-2xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-[14%] rounded-full border border-white/30"
           aria-hidden="true"
         />
 
         <Canvas
-          key={`${activeProduct.modelUrl}-${retryKey}`}
           camera={{ position: [0, 0, 4.8], fov: 35 }}
           dpr={isMobile ? 1 : [1, 1.5]}
           className={`transition-opacity duration-200 ${isLeaving ? "opacity-0" : "opacity-100"}`}
@@ -370,19 +403,60 @@ function Hero3DProductShowcase() {
           type="button"
           onClick={showPrevious}
           aria-label="Show previous 3D product"
-          className="absolute left-0 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/75 bg-white/45 text-smarttech-navy shadow-sm backdrop-blur-sm transition hover:scale-105 hover:bg-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-smarttech-blue focus-visible:ring-offset-2 focus-visible:ring-offset-smarttech-light sm:h-12 sm:w-12"
+          className="absolute left-1 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/90 text-smarttech-navy shadow-lg shadow-smarttech-navy/15 backdrop-blur-sm transition hover:scale-105 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-smarttech-blue focus-visible:ring-offset-2 focus-visible:ring-offset-smarttech-light motion-reduce:transition-none motion-reduce:hover:scale-100 sm:left-2 sm:h-12 sm:w-12"
         >
-          <ChevronLeft size={23} />
+          <ChevronLeft size={23} aria-hidden="true" />
         </button>
 
         <button
           type="button"
           onClick={showNext}
           aria-label="Show next 3D product"
-          className="absolute right-0 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/75 bg-white/45 text-smarttech-navy shadow-sm backdrop-blur-sm transition hover:scale-105 hover:bg-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-smarttech-blue focus-visible:ring-offset-2 focus-visible:ring-offset-smarttech-light sm:h-12 sm:w-12"
+          className="absolute right-1 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-white/90 text-smarttech-navy shadow-lg shadow-smarttech-navy/15 backdrop-blur-sm transition hover:scale-105 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-smarttech-blue focus-visible:ring-offset-2 focus-visible:ring-offset-smarttech-light motion-reduce:transition-none motion-reduce:hover:scale-100 sm:right-2 sm:h-12 sm:w-12"
         >
-          <ChevronRight size={23} />
+          <ChevronRight size={23} aria-hidden="true" />
         </button>
+      </div>
+
+      <div className="mt-1 rounded-2xl border border-white/65 bg-white/55 p-4 shadow-sm shadow-smarttech-navy/5 backdrop-blur-sm sm:p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div aria-live="polite" aria-atomic="true">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-smarttech-blue sm:text-[11px]">
+              Featured Device
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-smarttech-navy sm:text-xl">
+              {activeProduct.name}
+            </h2>
+            <p className="mt-1 max-w-md text-xs leading-5 text-slate-600 sm:text-sm">
+              {activeProduct.description}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-smarttech-blue/15 bg-white/70 px-3 py-1 text-xs font-semibold tabular-nums text-smarttech-blue">
+            {String(activeIndex + 1).padStart(2, "0")} / {String(featuredProducts.length).padStart(2, "0")}
+          </span>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-smarttech-navy/10 pt-3">
+          <p id="hero-3d-instructions" className="text-[11px] font-medium text-smarttech-navy/65 sm:text-xs">
+            Drag to rotate · scroll or pinch to zoom
+          </p>
+          <div className="flex items-center gap-1.5" role="group" aria-label="Choose a featured 3D product">
+            {featuredProducts.map((product, index) => (
+              <button
+                key={product.name}
+                type="button"
+                onClick={() => showProduct(index, index >= activeIndex ? "next" : "previous")}
+                aria-label={`Show ${product.name}`}
+                aria-pressed={index === activeIndex}
+                className={`h-2.5 rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-smarttech-blue focus-visible:ring-offset-2 motion-reduce:transition-none ${
+                  index === activeIndex
+                    ? "w-6 bg-smarttech-blue"
+                    : "w-2.5 bg-smarttech-navy/25 hover:bg-smarttech-navy/50"
+                }`}
+              />
+            ))}
+          </div>
+        </div>
       </div>
 
     </div>

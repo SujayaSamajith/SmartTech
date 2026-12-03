@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   AtSign,
   Check,
@@ -12,9 +12,11 @@ import {
   UserRound,
 } from "lucide-react";
 import AuthPageLayout from "../components/auth/AuthPageLayout";
+import AuthFloatingElectronics from "../components/auth/AuthFloatingElectronics";
 import AuthSocialButtons from "../components/auth/AuthSocialButtons";
 import AuthTextField from "../components/auth/AuthTextField";
-import { submitRegistration } from "../services/auth";
+import { getAuthErrorMessage } from "../services/auth";
+import { useAuth } from "../context/AuthContext";
 
 type RegistrationForm = {
   fullName: string;
@@ -44,6 +46,10 @@ function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const submissionLock = useRef(false);
+  const { register } = useAuth();
+  const location = useLocation();
 
   const updateField = (field: keyof RegistrationForm, value: string | boolean) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -67,9 +73,7 @@ function Register() {
     } else if (!emailPattern.test(form.email.trim())) {
       nextErrors.email = "Enter a valid email address.";
     }
-    if (!form.phone.trim()) {
-      nextErrors.phone = "Enter your phone number.";
-    } else if (!phonePattern.test(form.phone.trim()) || digitsInPhone < 7 || digitsInPhone > 15) {
+    if (form.phone.trim() && (!phonePattern.test(form.phone.trim()) || digitsInPhone < 7 || digitsInPhone > 15)) {
       nextErrors.phone = "Enter a valid phone number with 7 to 15 digits.";
     }
     if (!form.password) {
@@ -80,6 +84,8 @@ function Register() {
       !/\d/.test(form.password)
     ) {
       nextErrors.password = "Use at least 8 characters, with a letter and a number.";
+    } else if (new TextEncoder().encode(form.password).length > 72) {
+      nextErrors.password = "Use a password no longer than 72 UTF-8 bytes.";
     }
     if (!form.confirmPassword) {
       nextErrors.confirmPassword = "Confirm your password.";
@@ -95,7 +101,9 @@ function Register() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submissionLock.current) return;
     setStatusMessage("");
+    setHasError(false);
 
     const nextErrors = validate();
     setErrors(nextErrors);
@@ -104,18 +112,22 @@ function Register() {
       return;
     }
 
+    submissionLock.current = true;
     setIsSubmitting(true);
     try {
-      const result = await submitRegistration({
+      await register({
         fullName: form.fullName.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
         password: form.password,
       });
-      setStatusMessage(result.message);
-    } catch {
-      setStatusMessage("Something went wrong. Please try again.");
+      setStatusMessage("Account created successfully. You can now sign in.");
+      setForm((current) => ({ ...current, password: "", confirmPassword: "" }));
+    } catch (error) {
+      setHasError(true);
+      setStatusMessage(getAuthErrorMessage(error, "We couldn't create your account. Please try again."));
     } finally {
+      submissionLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -128,6 +140,7 @@ function Register() {
     <AuthPageLayout
       welcomeTitle="Make room for better tech"
       welcomeDescription="Create your SmartTech account and keep your favorite devices and everyday essentials close at hand."
+      floatingVisual={<AuthFloatingElectronics />}
     >
       <div className="mb-4 inline-flex items-center rounded-full bg-sky-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-smarttech-blue">
         Join SmartTech
@@ -171,7 +184,7 @@ function Register() {
           <div className="grid gap-3 lg:grid-cols-2 lg:gap-3">
             <AuthTextField
               id="register-phone"
-              label="Phone number"
+              label="Phone number (optional)"
               type="tel"
               value={form.phone}
               onChange={(value) => updateField("phone", value)}
@@ -180,6 +193,7 @@ function Register() {
               inputMode="tel"
               icon={Phone}
               error={errors.phone}
+              required={false}
             />
 
             <AuthTextField
@@ -274,8 +288,8 @@ function Register() {
 
       {statusMessage && (
         <p
-          className="mt-3 rounded-xl border border-sky-100 bg-sky-50 px-3.5 py-3 text-sm leading-5 text-smarttech-navy"
-          role="status"
+          className={`mt-3 rounded-xl border px-3.5 py-3 text-sm leading-5 ${hasError ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
+          role={hasError ? "alert" : "status"}
           aria-live="polite"
         >
           {statusMessage}
@@ -286,7 +300,7 @@ function Register() {
 
       <p className="mt-5 text-center text-sm text-slate-600">
         Already have an account?{" "}
-        <Link to="/login" className="font-semibold text-smarttech-blue underline-offset-4 hover:text-smarttech-navy hover:underline">
+        <Link to="/login" state={location.state} className="font-semibold text-smarttech-blue underline-offset-4 hover:text-smarttech-navy hover:underline">
           Sign in
         </Link>
       </p>
